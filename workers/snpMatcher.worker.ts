@@ -111,6 +111,15 @@ const parserAncestry: DNAParser = {
   },
 };
 
+function csvLine(line: string): string[] {
+  const r: string[] = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') inQ = !inQ; else if (c === ',' && !inQ) { r.push(cur.trim()); cur = ''; } else cur += c;
+  }
+  r.push(cur.trim()); return r;
+}
+
 // MyHeritage
 const parserMyHeritage: DNAParser = {
   metadata: { id: 'myheritage', name: 'MyHeritage', description: 'MyHeritage DNA raw data', version: '1.0.0', fileExtensions: ['.csv'] },
@@ -119,11 +128,11 @@ const parserMyHeritage: DNAParser = {
     let hasMH = false, hasCSV = false, hasData = false, isCSV = false, cnt = 0;
     for (const l of lines) {
       const t = l.trim();
-      if (t.startsWith('##')) { if (t.toLowerCase().includes('myheritage')) hasMH = true; continue; }
+      if (t.startsWith('#')) { if (t.toLowerCase().includes('myheritage')) hasMH = true; continue; }
       if (!t) continue;
       const u = t.toUpperCase();
       if (u.includes('RSID') && u.includes('CHROMOSOME') && u.includes('RESULT')) { hasCSV = true; isCSV = t.includes(','); continue; }
-      const p = t.split(',');
+      const p = csvLine(t);
       if (p.length >= 4 && /^(rs|i)\d+/i.test(p[0])) { hasData = true; cnt++; }
     }
     const ok = hasCSV && hasData && isCSV;
@@ -135,9 +144,9 @@ const parserMyHeritage: DNAParser = {
     onProgress(0, lines.length);
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i].trim();
-      if (!l || l.startsWith('##')) { skipped++; continue; }
+      if (!l || l.startsWith('#')) { skipped++; continue; }
       if (!hdr && l.toUpperCase().includes('RSID')) { hdr = true; skipped++; continue; }
-      const p = l.split(',');
+      const p = csvLine(l);
       if (p.length < 4) { errors.push(`Line ${i + 1}: bad format`); skipped++; continue; }
       genotypes.push({ rsid: p[0].toLowerCase(), chromosome: p[1], position: p[2], genotype: p[3].toLowerCase() });
       if (i % 1000 === 0) onProgress(i + 1, lines.length);
@@ -148,14 +157,6 @@ const parserMyHeritage: DNAParser = {
 };
 
 // FTDNA
-function csvLine(line: string): string[] {
-  const r: string[] = []; let cur = '', inQ = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') inQ = !inQ; else if (c === ',' && !inQ) { r.push(cur.trim()); cur = ''; } else cur += c;
-  }
-  r.push(cur.trim()); return r;
-}
 const parserFTDNA: DNAParser = {
   metadata: { id: 'ftdna', name: 'FamilyTreeDNA', description: 'FTDNA raw data', version: '1.0.0', fileExtensions: ['.csv'] },
   validate(content: string): ValidationResult {
@@ -236,6 +237,14 @@ function complementGenotype(genotype: string): string {
   return genotype.split('').map((ch) => map[ch] ?? ch).join('');
 }
 
+function canonicalizeGenotype(genotype: string): string {
+  const normalized = genotype.toLowerCase().trim();
+  if (normalized.length === 2) {
+    return normalized[0] <= normalized[1] ? normalized : normalized[1] + normalized[0];
+  }
+  return normalized;
+}
+
 function parseContentData(rsid: string, snpContent: string, genotypeContent?: string): ParsedSNPData {
   const magnitude = genotypeContent
     ? (extractMagnitude(genotypeContent) ?? extractMagnitude(snpContent))
@@ -255,6 +264,8 @@ async function matchSNPsInBatches(
 
   for (let i = 0; i < genotypes.length; i += batchSize) {
     const batch = genotypes.slice(i, Math.min(i + batchSize, genotypes.length));
+    const batchMap = new Map<string, UserGenotype>();
+    for (const g of batch) batchMap.set(g.rsid, g);
     const rsids = batch.map((g) => g.rsid);
     const placeholders = rsids.map(() => '?').join(',');
     const query = `SELECT ${GENOTYPE_JOIN_COLUMNS} FROM genotypes g INNER JOIN snps s ON g.snp_id = s.rsid WHERE lower(g.snp_id) IN (${placeholders})`;
@@ -271,14 +282,19 @@ async function matchSNPsInBatches(
         const { orientation, stabilizedOrientation } = parseOrientationFromContent(snpContent);
         const effectiveOrientation: Orientation = stabilizedOrientation !== 'unknown' ? stabilizedOrientation : orientation;
 
-        const userGenotype = batch.find((g) => {
-          if (g.rsid !== snp_id) return false;
-          if (g.genotype === '--') return false;
-          if (!snpediaGenotype) return true;
-          let norm = (g.genotype || '').toLowerCase().trim();
-          if (effectiveOrientation === 'minus') norm = complementGenotype(norm);
-          return norm === snpediaGenotype;
-        });
+        const candidate = batchMap.get(snp_id.toLowerCase());
+        let userGenotype: UserGenotype | undefined;
+        if (candidate && candidate.genotype !== '--') {
+          if (!snpediaGenotype) {
+            userGenotype = candidate;
+          } else {
+            let norm = (candidate.genotype || '').toLowerCase().trim();
+            if (effectiveOrientation === 'minus') norm = complementGenotype(norm);
+            if (canonicalizeGenotype(norm) === canonicalizeGenotype(snpediaGenotype)) {
+              userGenotype = candidate;
+            }
+          }
+        }
 
         if (userGenotype) {
           const rsid = row.rsid as string;

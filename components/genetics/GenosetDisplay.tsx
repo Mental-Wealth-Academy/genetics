@@ -22,7 +22,7 @@ export function GenosetDisplay({ genosets }: GenosetDisplayProps) {
         (g) => g.genoset.id.toLowerCase().includes(term) || g.genoset.content.toLowerCase().includes(term),
       );
     }
-    return filtered.sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       const magA = a.parsedData.magnitude ?? -1;
       const magB = b.parsedData.magnitude ?? -1;
       return magB - magA;

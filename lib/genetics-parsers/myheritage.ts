@@ -9,6 +9,20 @@ const METADATA: ParserMetadata = {
   providerUrl: 'https://www.myheritage.com',
 };
 
+function parseCSVLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') { inQuotes = !inQuotes; }
+    else if (char === ',' && !inQuotes) { result.push(current.trim()); current = ''; }
+    else { current += char; }
+  }
+  result.push(current.trim());
+  return result;
+}
+
 export class ParserMyHeritage implements DNAParser {
   readonly metadata = METADATA;
 
@@ -22,7 +36,7 @@ export class ParserMyHeritage implements DNAParser {
 
     for (const line of lines) {
       const trimmed = line.trim();
-      if (trimmed.startsWith('##')) {
+      if (trimmed.startsWith('#')) {
         if (trimmed.toLowerCase().includes('myheritage')) hasMyHeritageHeader = true;
         continue;
       }
@@ -35,7 +49,7 @@ export class ParserMyHeritage implements DNAParser {
         continue;
       }
 
-      const parts = trimmed.split(',');
+      const parts = parseCSVLine(trimmed);
       if (parts.length >= 4 && /^(rs|i)\d+/i.test(parts[0])) {
         hasRsidData = true;
         validDataLines++;
@@ -81,7 +95,7 @@ export class ParserMyHeritage implements DNAParser {
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
-      if (!line || line.startsWith('##')) { skippedLines++; continue; }
+      if (!line || line.startsWith('#')) { skippedLines++; continue; }
 
       const upper = line.toUpperCase();
       if (!headerFound && upper.includes('RSID') && upper.includes('CHROMOSOME')) {
@@ -90,7 +104,7 @@ export class ParserMyHeritage implements DNAParser {
         continue;
       }
 
-      const parts = line.split(',');
+      const parts = parseCSVLine(line);
       if (parts.length < 4) {
         errors.push(`Line ${i + 1}: expected 4 CSV columns, got ${parts.length}`);
         skippedLines++;

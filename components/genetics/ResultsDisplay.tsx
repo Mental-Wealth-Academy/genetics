@@ -35,7 +35,7 @@ export function ResultsDisplay({ matches, genosets }: ResultsDisplayProps) {
           m.genotypeData?.content.toLowerCase().includes(term),
       );
     }
-    return filtered.sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       const magA = a.parsedData.magnitude ?? -1;
       const magB = b.parsedData.magnitude ?? -1;
       return magB - magA;

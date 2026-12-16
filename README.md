@@ -41,4 +41,4 @@ All formats are auto-detected from file headers. No manual selection required.
 
 ## Part of Mental Wealth Academy
 
-This module is part of the [Mental Wealth Academy](https://github.com/MentalWealthAcademy) platform.
+This module is part of the [Mental Wealth Academy](https://github.com/Mental-Wealth-Academy) platform.

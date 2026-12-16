@@ -1,14 +1,25 @@
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function parseWikiContent(content: string) {
   if (!content) return null;
 
   try {
     const textWithoutTemplates = content.replace(/\{\{[^}]*\}\}/g, '').trim();
+    const escapedText = escapeHtml(textWithoutTemplates);
 
-    let html = textWithoutTemplates.replace(
+    let html = escapedText.replace(
       /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
       (_match, link, display) => {
         const displayText = display || link;
-        return `<a href="https://www.snpedia.com/index.php/${link}" target="_blank" rel="noopener noreferrer">${displayText}</a>`;
+        const encodedLink = encodeURIComponent(link.trim().replace(/\s+/g, '_'));
+        return `<a href="https://www.snpedia.com/index.php/${encodedLink}" target="_blank" rel="noopener noreferrer">${displayText}</a>`;
       }
     );
 

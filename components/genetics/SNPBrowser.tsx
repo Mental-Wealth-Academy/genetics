@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import type { Remote } from 'comlink';
 import type { SNPRecord } from '@/types/genetics';
@@ -34,27 +34,35 @@ export function SNPBrowser({ workerApi }: SNPBrowserProps) {
   const [selectedSNP, setSelectedSNP] = useState<SNPRecord | null>(null);
   const [isSearching, setIsSearching] = useState(false);
 
-  const performSearch = useCallback(async () => {
-    setIsSearching(true);
-    try {
-      const { results: newResults, total: newTotal } = await workerApi.searchSNPs({
-        searchTerm: searchTerm || undefined,
-        chromosome: chromosome || undefined,
-        gene: gene || undefined,
-        clinicalSignificance: clinicalSignificance || undefined,
-        disease: disease || undefined,
-        limit: 1000000,
-      });
-      setResults(newResults);
-      setTotal(newTotal);
-    } catch (error) {
-      console.error('Search error:', error);
-    } finally {
-      setIsSearching(false);
-    }
-  }, [workerApi, searchTerm, chromosome, gene, clinicalSignificance, disease]);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const { results: newResults, total: newTotal } = await workerApi.searchSNPs({
+          searchTerm: searchTerm || undefined,
+          chromosome: chromosome || undefined,
+          gene: gene || undefined,
+          clinicalSignificance: clinicalSignificance || undefined,
+          disease: disease || undefined,
+          limit: 1000000,
+        });
+        if (!cancelled) {
+          setResults(newResults);
+          setTotal(newTotal);
+        }
+      } catch (error) {
+        if (!cancelled) console.error('Search error:', error);
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 250);
 
-  useEffect(() => { performSearch(); }, [performSearch]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [workerApi, searchTerm, chromosome, gene, clinicalSignificance, disease]);
 
   const handleClearFilters = () => {
     setSearchTerm(''); setChromosome(''); setGene('');
